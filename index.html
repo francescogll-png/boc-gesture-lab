@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boc de Can Vernet — 3D Gesture Lab</title>
+  <!-- Sketchfab Viewer API v1.12.1 -->
+  <script src="https://static.sketchfab.com/api/sketchfab-viewer-1.12.1.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0e0e10; color: #f4f4f5;
+    }
+
+    #api-frame { width: 100vw; height: 100vh; border: 0; display: block; }
+
+    /* ============================================================
+       SCHERMATA DI START & SBLOCCO CON LA MANO
+       ============================================================ */
+    .start-overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: radial-gradient(circle at center, rgba(14, 14, 18, 0.35) 0%, rgba(10, 10, 14, 0.82) 100%);
+      backdrop-filter: blur(5px);
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+    .start-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+    .start-card {
+      width: 100%; max-width: 440px;
+      background: rgba(18, 18, 22, 0.88); backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 20px;
+      padding: 24px 26px; text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .card-top {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .tag {
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      color: #4ade80; background: rgba(74, 222, 128, 0.12);
+      border: 1px solid rgba(74, 222, 128, 0.25); padding: 4px 9px; border-radius: 999px;
+    }
+    .start-card h1 { margin: 0 0 8px; font-size: 1.55rem; color: #ffffff; letter-spacing: -0.01em; }
+    .start-card p { margin: 0 0 18px; font-size: 0.9rem; color: #d4d4d8; line-height: 1.5; }
+
+    .mobile-notice {
+      display: none; margin-bottom: 16px; padding: 10px 12px; border-radius: 10px;
+      background: rgba(250, 204, 21, 0.12); border: 1px solid rgba(250, 204, 21, 0.35);
+      color: #fde047; font-size: 0.82rem; line-height: 1.45; text-align: left;
+    }
+    .btn-primary {
+      width: 100%; padding: 12px 16px; border-radius: 12px; border: none;
+      background: #22c55e; color: #052e16; font-weight: 800; font-size: 0.95rem;
+      cursor: pointer; transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover { background: #4ade80; }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-ghost {
+      margin-top: 10px; width: 100%; padding: 9px 14px; border-radius: 10px;
+      background: transparent; border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #d4d4d8; font-size: 0.84rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+    .audio-credit {
+      margin-top: 14px; font-size: 0.74rem; color: #a1a1aa;
+      border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 10px;
+    }
+
+    /* Step 2 dello Start: riquadro webcam per lo sblocco a pugno */
+    .unlock-step { display: none; }
+    .unlock-stage {
+      position: relative; width: 100%; border-radius: 12px; overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.15); background: #000; margin-bottom: 12px;
+    }
+    .unlock-stage canvas { width: 100%; height: auto; display: block; }
+    .unlock-hint { font-size: 0.92rem; font-weight: 700; color: #fb923c; margin-bottom: 6px; }
+    .unlock-sub { font-size: 0.8rem; color: #a1a1aa; margin-bottom: 10px; }
+
+    /* ============================================================
+       HUD ESPLORAZIONE (Alto a sinistra & Basso a destra)
+       ============================================================ */
+    .hud-top {
+      position: fixed; top: 16px; left: 16px; z-index: 20;
+      background: rgba(18, 18, 22, 0.84); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 14px;
+      padding: 14px 16px; width: 330px; max-width: calc(100vw - 32px);
+      transition: opacity 0.35s ease;
+    }
+    .hud-top.hidden { opacity: 0; pointer-events: none; }
+    .hud-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 6px;
+    }
+    .hud-title { font-size: 0.94rem; font-weight: 700; color: #4ade80; }
+    .lang-switch { display: flex; gap: 4px; }
+    .lang-btn {
+      padding: 3px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 700;
+      background: rgba(255, 255, 255, 0.08); color: #a1a1aa;
+      border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer;
+    }
+    .lang-btn.active { background: #4ade80; color: #052e16; border-color: #4ade80; }
+
+    .gesture-pill {
+      padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.06);
+      text-align: center; font-weight: 700; font-size: 0.84rem; color: #facc15;
+      margin-bottom: 10px;
+    }
+    .poi-row { display: flex; gap: 6px; margin-bottom: 10px; }
+    .poi {
+      flex: 1; padding: 6px 0; text-align: center; border-radius: 7px;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.8rem; font-weight: 700; color: #a1a1aa; cursor: pointer;
+    }
+    .poi.active { background: #14532d; border-color: #4ade80; color: #ffffff; }
+
+    .action-row { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    .btn-small {
+      flex: 1; padding: 7px 8px; border-radius: 8px; font-size: 0.76rem; font-weight: 700;
+      background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #f4f4f5; cursor: pointer; white-space: nowrap;
+    }
+    .btn-small:hover { background: rgba(255, 255, 255, 0.16); }
+
+    .legend-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 8px;
+      font-size: 0.75rem; color: #a1a1aa; cursor: pointer; user-select: none;
+    }
+    .legend { font-size: 0.76rem; color: #d4d4d8; line-height: 1.55; margin-top: 6px; }
+    .legend.hidden { display: none; }
+    .legend strong { color: #ffffff; }
+
+    .hud-cam {
+      position: fixed; bottom: 16px; right: 16px; z-index: 20;
+      width: 268px; background: rgba(18, 18, 22, 0.88); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px;
+      padding: 10px; display: flex; flex-direction: column; gap: 8px;
+      transition: opacity 0.35s ease;
+    }
+    .hud-cam.hidden { opacity: 0; pointer-events: none; }
+    select {
+      width: 100%; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 0.78rem; padding: 6px 8px; color: #fff; background: #18181b;
+    }
+    video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    #hudCanvas { width: 100%; height: auto; border-radius: 8px; background: #000; display: block; }
+  </style>
+</head>
+<body>
+
+  <!-- Visualizzatore 3D Sketchfab -->
+  <iframe id="api-frame" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen></iframe>
+
+  <!-- Video sorgente nascosto & Audio di sottofondo -->
+  <video id="webcam" autoplay playsinline muted></video>
+  <audio id="bgAudio" loop preload="auto"></audio>
+
+  <!-- SCHERMATA DI START & ONBOARDING A PUGNO -->
+  <div id="startOverlay" class="start-overlay">
+    <div class="start-card">
+      <div class="card-top">
+        <span class="tag">Embodied UX Lab</span>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button class="lang-btn active" data-lang="en" title="English">EN</button>
+          <button class="lang-btn" data-lang="es" title="Castellano">ES</button>
+          <button class="lang-btn" data-lang="ca" title="Català">CA</button>
+        </div>
+      </div>
+
+      <!-- Passo 1: Ingresso -->
+      <div id="welcomeStep">
+        <h1>Boc de Can Vernet</h1>
+        <p id="startDesc"></p>
+        <div id="mobileNotice" class="mobile-notice"></div>
+        <button id="startCamBtn" class="btn-primary"></button>
+        <button id="mouseOnlyBtn" class="btn-ghost"></button>
+        <div id="audioCredit" class="audio-credit" style="display:none;"></div>
+      </div>
+
+      <!-- Passo 2: Sblocco diegetico con pugno chiuso -->
+      <div id="unlockStep" class="unlock-step">
+        <div id="unlockHint" class="unlock-hint"></div>
+        <div id="unlockSub" class="unlock-sub"></div>
+        <div class="unlock-stage">
+          <canvas id="unlockCanvas" width="400" height="300"></canvas>
+        </div>
+        <select id="unlockCamSelect" style="display:none; margin-bottom: 8px;"></select>
+        <button id="skipUnlockBtn" class="btn-ghost"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD ALTO A SINISTRA -->
+  <div id="hudTop" class="hud-top hidden">
+    <div class="hud-header">
+      <div class="hud-title">Boc Gesture Lab</div>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn active" data-lang="en" title="English">EN</button>
+        <button class="lang-btn" data-lang="es" title="Castellano">ES</button>
+        <button class="lang-btn" data-lang="ca" title="Català">CA</button>
+      </div>
+    </div>
+
+    <div id="gestureBadge" class="gesture-pill"></div>
+    <div id="poiRow" class="poi-row"></div>
+
+    <div class="action-row">
+      <button id="resetBtn" class="btn-small"></button>
+      <button id="muteBtn" class="btn-small"></button>
+      <button id="reEnableCamBtn" class="btn-small" style="display:none;"></button>
+    </div>
+
+    <div id="legendToggle" class="legend-bar">
+      <span id="legendHeader"></span>
+      <span id="legendIcon">−</span>
+    </div>
+    <div id="legendBox" class="legend"></div>
+  </div>
+
+  <!-- HUD WEBCAM IN BASSO A DESTRA -->
+  <div id="hudCam" class="hud-cam hidden">
+    <select id="hudCamSelect" style="display:none;"></select>
+    <canvas id="hudCanvas" width="320" height="240"></canvas>
+  </div>
+
+  <script>
+    // ============================================================
+    // 1. CONFIGURAZIONE E PARAMETRI DA CALIBRARE
+    // ============================================================
+    const MODEL_UID        = "9614a63bfe1847aa9add409a9e114376";
+    let currentLang        = "en"; // Lingua iniziale: "en", "es" o "ca"
+
+    // Audio di sottofondo (cartella audio/)
+    const AUDIO_SRC        = "./audio/BallDiables.mp3"; // <-- Verifica che il nome del file coincida
+    const AUDIO_VOLUME     = 0.28;              // Volume massimo (da 0.0 a 1.0)
+    const AUDIO_FADE_MS    = 1800;              // Dissolvenza in ingresso (ms)
+    const AUDIO_CREDIT     = "♫ Ball de diables — Traditional Soundtrack"; // <-- Personalizza o lascia ""
+
+    // Vetrina museale (Attract Mode) e Onboarding
+    const ATTRACT_SPEED    = 0.16;  // Velocità rotazione automatica (radianti/secondo)
+    const IDLE_ATTRACT_MS  = 12000; // Secondi senza mano prima che riparta la vetrina (12s)
+    const UNLOCK_HOLD_MS   = 900;   // Tempo pugno chiuso (ms) per sbloccare l'ingresso
+
+    // Doppio Smoothing (fluidità)
+    const HAND_SMOOTHING   = 0.35;  // Filtro ingresso mano (0.20 = super morbido, 0.50 = diretto)
+    const CAMERA_SMOOTHING = 0.10;  // Inerzia telecamera 3D (0.07 = museale, 0.18 = scattante)
+
+    // Rotazione (Pugno chiuso)
+    const ROTATE_SPEED_X   = 4.2;
+    const ROTATE_SPEED_Y   = 2.6;
+    const INVERT_X         = false;
+    const INVERT_Y         = false;
+    const GRAB_JITTER      = 0.0015;
+
+    // Zoom (OK + Su/Giù)
+    const OK_THRESHOLD     = 0.35;
+    const ZOOM_DEADZONE    = 0.035;
+    const ZOOM_SPEED       = 0.12;
+
+    // Punti d'interesse (1 dito avanti / 2 dita indietro)
+    const HOLD_MS          = 700;
+    const COOLDOWN_MS      = 1000;
+    // ============================================================
+
+    // ============================================================
+    // 2. DIZIONARIO MULTILINGUA (EN / ES Castigliano / CA Catalano)
+    // ============================================================
+    const I18N = {
+      en: {
+        startDesc: "Explore the 3D photogrammetric model touch-free using your webcam and simple hand gestures.",
+        mobileNotice: "Touchless gesture controls are optimized for desktop PCs with a webcam. You can freely explore the 3D model and its 5 points of interest using touch.",
+        btnStartCam: "Start with Webcam",
+        btnMouseOnly: "Explore with mouse / touch",
+        btnTouchPrimary: "Explore 3D Model (Touch)",
+        unlockHint: "Close your fist to grab the Boc and begin",
+        unlockSub: "Hold a closed fist for 1 second inside the frame",
+        unlockLoading: "Starting camera & MediaPipe...",
+        unlockSkip: "Skip to exploration",
+        btnReset: "↺ Reset (R)",
+        btnMute: "🔊 Mute (M)",
+        btnUnmute: "🔇 Unmute (M)",
+        btnEnableCam: "Enable Webcam",
+        legendHeader: "Gesture Controls",
+        legendHtml:
+          "<strong>Closed fist:</strong> Grab & rotate the Boc<br>" +
+          "<strong>Open hand:</strong> Pause / Release<br>" +
+          "<strong>OK + Up/Down:</strong> Zoom In / Out<br>" +
+          "<strong>1 or 2 fingers (0.7s):</strong> Next / Previous point",
+        poiTooltip: "Go to point #",
+        badgeReady: "Ready — close your fist to rotate",
+        badgeGrab: "GRAB ACTIVE — Drag to rotate",
+        badgeZoomIn: "ZOOM IN",
+        badgeZoomOut: "ZOOM OUT",
+        badgeZoomHold: "OK LOCKED — Move up or down",
+        badgeNext: "Next point",
+        badgePrev: "Previous point",
+        badgeCooldown: "Point selected",
+        badgePause: "OPEN HAND — Paused",
+        badgeNeutral: "Neutral pose",
+        badgeNoHand: "Show your hand to take control",
+        badgeShowcase: "Showcase mode — show hand to explore",
+        badgeError: "Camera error: "
+      },
+      es: {
+        startDesc: "Explora el modelo fotogramétrico 3D sin contacto usando tu cámara web y gestos sencillos con la mano.",
+        mobileNotice: "El control gestual sin contacto está optimizado para ordenadores con cámara web. Puedes explorar libremente el modelo 3D y sus 5 puntos de interés usando la pantalla táctil.",
+        btnStartCam: "Empezar con cámara",
+        btnMouseOnly: "Explorar con ratón / táctil",
+        btnTouchPrimary: "Explorar modelo 3D (Táctil)",
+        unlockHint: "Cierra el puño para agarrar el Boc y empezar",
+        unlockSub: "Mantén el puño cerrado 1 segundo frente a la cámara",
+        unlockLoading: "Iniciando cámara y MediaPipe...",
+        unlockSkip: "Saltar y explorar ahora",
+        btnReset: "↺ Reset (R)",
+        btnMute: "🔊 Silenciar (M)",
+        btnUnmute: "🔇 Activar audio (M)",
+        btnEnableCam: "Activar cámara",
+        legendHeader: "Controles gestuales",
+        legendHtml:
+          "<strong>Puño cerrado:</strong> Agarra y rota el Boc<br>" +
+          "<strong>Mano abierta:</strong> Pausa / Soltar<br>" +
+          "<strong>OK + Arriba/Abajo:</strong> Acercar / Alejar zoom<br>" +
+          "<strong>1 o 2 dedos (0.7s):</strong> Siguiente / Anterior punto",
+        poiTooltip: "Ir al punto #",
+        badgeReady: "Listo — cierra el puño para rotar",
+        badgeGrab: "AGARRE ACTIVO — Arrastra para rotar",
+        badgeZoomIn: "ACERCAR (Zoom In)",
+        badgeZoomOut: "ALEJAR (Zoom Out)",
+        badgeZoomHold: "OK FIJADO — Mueve arriba o abajo",
+        badgeNext: "Siguiente punto",
+        badgePrev: "Punto anterior",
+        badgeCooldown: "Punto seleccionado",
+        badgePause: "MANO ABIERTA — Pausa",
+        badgeNeutral: "Postura neutra",
+        badgeNoHand: "Muestra tu mano para tomar el control",
+        badgeShowcase: "Modo vitrina — muestra la mano para explorar",
+        badgeError: "Error de cámara: "
+      },
+      ca: {
+        startDesc: "Explora el model fotogramètric 3D sense contacte mitjançant la càmera web i gestos senzills amb la mà.",
+        mobileNotice: "El control gestual sense contacte està optimitzat per a ordinadors amb càmera web. Pots explorar lliurement el model 3D i els seus 5 punts d'interès de manera tàctil.",
+        btnStartCam: "Començar amb càmera",
+        btnMouseOnly: "Explorar amb ratolí / tàctil",
+        btnTouchPrimary: "Explorar el model 3D (Tàctil)",
+        unlockHint: "Tanca el puny per agafar el Boc i començar",
+        unlockSub: "Mantén el puny tancat 1 segon davant la càmera",
+        unlockLoading: "Iniciant càmera i MediaPipe...",
+        unlockSkip: "Saltar i explorar ara",
+        btnReset: "↺ Reset (R)",
+        btnMute: "🔊 Silenciar (M)",
+        btnUnmute: "🔇 Activar àudio (M)",
+        btnEnableCam: "Activar càmera",
+        legendHeader: "Controls gestuals",
+        legendHtml:
+          "<strong>Puny tancat:</strong> Agafa i gira el Boc<br>" +
+          "<strong>Mà oberta:</strong> Pausa / Alliberar<br>" +
+          "<strong>OK + Amunt/Avall:</strong> Apropar / Allunyar zoom<br>" +
+          "<strong>1 o 2 dits (0.7s):</strong> Punt següent / anterior",
+        poiTooltip: "Anar al punt #",
+        badgeReady: "Llest — tanca el puny per girar",
+        badgeGrab: "PRESA ACTIVA — Arrossega per girar",
+        badgeZoomIn: "APROPAR (Zoom In)",
+        badgeZoomOut: "ALLUNYAR (Zoom Out)",
+        badgeZoomHold: "OK FIXAT — Mou amunt o avall",
+        badgeNext: "Punt següent",
+        badgePrev: "Punt anterior",
+        badgeCooldown: "Punt seleccionat",
+        badgePause: "MÀ OBERTA — Pausa",
+        badgeNeutral: "Postura neutra",
+        badgeNoHand: "Mostra la mà per prendre el control",
+        badgeShowcase: "Mode vitrina — mostra la mà per explorar",
+        badgeError: "Error de càmera: "
+      }
+    };
+
+    const isMobile = window.matchMedia("(pointer: coarse)").matches ||
+                     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    // Riferimenti DOM
+    const iframe         = document.getElementById("api-frame");
+    const video          = document.getElementById("webcam");
+    const bgAudio        = document.getElementById("bgAudio");
+    const startOverlay   = document.getElementById("startOverlay");
+    const welcomeStep    = document.getElementById("welcomeStep");
+    const unlockStep     = document.getElementById("unlockStep");
+    const startDesc      = document.getElementById("startDesc");
+    const mobileNotice   = document.getElementById("mobileNotice");
+    const startCamBtn    = document.getElementById("startCamBtn");
+    const mouseOnlyBtn   = document.getElementById("mouseOnlyBtn");
+    const audioCreditEl  = document.getElementById("audioCredit");
+    const unlockHint     = document.getElementById("unlockHint");
+    const unlockSub      = document.getElementById("unlockSub");
+    const unlockCanvas   = document.getElementById("unlockCanvas");
+    const unlockCtx      = unlockCanvas.getContext("2d");
+    const unlockCamSel   = document.getElementById("unlockCamSelect");
+    const skipUnlockBtn  = document.getElementById("skipUnlockBtn");
+
+    const hudTop         = document.getElementById("hudTop");
+    const hudCam         = document.getElementById("hudCam");
+    const hudCanvas      = document.getElementById("hudCanvas");
+    const hudCtx         = hudCanvas.getContext("2d");
+    const hudCamSel      = document.getElementById("hudCamSelect");
+    const gestureBadge   = document.getElementById("gestureBadge");
+    const poiRow         = document.getElementById("poiRow");
+    const resetBtn       = document.getElementById("resetBtn");
+    const muteBtn        = document.getElementById("muteBtn");
+    const reEnableCamBtn = document.getElementById("reEnableCamBtn");
+    const legendToggle   = document.getElementById("legendToggle");
+    const legendHeader   = document.getElementById("legendHeader");
+    const legendIcon     = document.getElementById("legendIcon");
+    const legendBox      = document.getElementById("legendBox");
+    const langBtns       = document.querySelectorAll(".lang-btn");
+
+    const CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],[0,17]
+    ];
+
+    // Macchina a stati: "START" | "UNLOCKING" | "EXPLORE" | "MOUSE_ONLY"
+    let appState = "START";
+    let badgeKey = "badgeReady";
+    let badgeExtra = "";
+    let unlockStatusKey = "unlockSub";
+
+    // Stato Audio
+    let audioStarted = false;
+    let isMuted = false;
+
+    if (AUDIO_CREDIT) {
+      audioCreditEl.textContent = AUDIO_CREDIT;
+      audioCreditEl.style.display = "block";
+    }
+
+    function t(key) { return I18N[currentLang][key] || key; }
+
+    function setBadge(key, color = "#facc15", extra = "") {
+      badgeKey = key;
+      badgeExtra = extra;
+      gestureBadge.style.color = color;
+      gestureBadge.textContent = t(key) + extra;
+    }
+
+    function updateMuteUI() {
+      muteBtn.textContent = isMuted ? t("btnUnmute") : t("btnMute");
+    }
+
+    function startAudioWithFade() {
+      if (audioStarted || !AUDIO_SRC) return;
+      audioStarted = true;
+      bgAudio.src = AUDIO_SRC;
+      bgAudio.volume = 0;
+      bgAudio.muted = isMuted;
+
+      bgAudio.play().then(() => {
+        const startTime = performance.now();
+        function fadeStep(now) {
+          const progress = Math.min(1, (now - startTime) / AUDIO_FADE_MS);
+          bgAudio.volume = progress * AUDIO_VOLUME;
+          if (progress < 1) requestAnimationFrame(fadeStep);
+        }
+        requestAnimationFrame(fadeStep);
+      }).catch((err) => {
+        console.warn("Audio non avviato (verifica il percorso del file):", err);
+      });
+    }
+
+    function toggleMute() {
+      if (!audioStarted) startAudioWithFade();
+      isMuted = !isMuted;
+      bgAudio.muted = isMuted;
+      updateMuteUI();
+    }
+
+    muteBtn.addEventListener("click", toggleMute);
+
+    // Pausa automatica se l'utente cambia scheda del browser
+    document.addEventListener("visibilitychange", () => {
+      if (!audioStarted) return;
+      if (document.hidden) {
+        bgAudio.pause();
+      } else if (!isMuted) {
+        bgAudio.play().catch(() => {});
+      }
+    });
+
+    function applyLanguage(lang) {
+      currentLang = lang;
+      document.documentElement.lang = lang;
+      langBtns.forEach(b => b.classList.toggle("active", b.dataset.lang === lang));
+
+      startDesc.textContent = t("startDesc");
+      mobileNotice.textContent = t("mobileNotice");
+      if (isMobile) {
+        startCamBtn.style.display = "none";
+        mobileNotice.style.display = "block";
+        mouseOnlyBtn.className = "btn-primary";
+        mouseOnlyBtn.textContent = t("btnTouchPrimary");
+      } else {
+        startCamBtn.textContent = t("btnStartCam");
+        mouseOnlyBtn.textContent = t("btnMouseOnly");
+      }
+
+      unlockHint.textContent = t("unlockHint");
+      unlockSub.textContent = t(unlockStatusKey);
+      skipUnlockBtn.textContent = t("unlockSkip");
+      resetBtn.textContent = t("btnReset");
+      updateMuteUI();
+      reEnableCamBtn.textContent = t("btnEnableCam");
+      legendHeader.textContent = t("legendHeader");
+      legendBox.innerHTML = t("legendHtml");
+      gestureBadge.textContent = t(badgeKey) + badgeExtra;
+      poiRow.querySelectorAll(".poi").forEach((el, i) => {
+        el.title = t("poiTooltip") + (i + 1);
+      });
+    }
+
+    langBtns.forEach(btn => btn.addEventListener("click", () => applyLanguage(btn.dataset.lang)));
+    legendToggle.addEventListener("click", () => {
+      const hidden = legendBox.classList.toggle("hidden");
+      legendIcon.textContent = hidden ? "+" : "−";
+    });
+    applyLanguage(currentLang);
+
+    // ============================================================
+    // 3. STATO SKETCHFAB, ATTRACT MODE & RESET VISTA
+    // ============================================================
+    let sfApi = null;
+    let totalAnnotations = 5;
+    let currentPoi = -1;
+    let initialCam = null;
+
+    let camTarget    = [0, 0, 0];
+    let curTheta     = 0, curPhi = Math.PI / 2, curRadius = 5;
+    let tgtTheta     = 0, tgtPhi = Math.PI / 2, tgtRadius = 5;
+    let minRadius    = 1, maxRadius = 20;
+    let cameraSynced = false;
+    let syncPending  = false;
+    let isSmoothing  = false;
+
+    let handLandmarker = null;
+    let currentStream  = null;
+    let smoothHand     = null;
+    let prevFistPos    = null;
+    let zoomAnchorY    = null;
+    let pendingNav     = null;
+    let navStartTime   = 0;
+    let cooldownUntil  = 0;
+    let unlockProgress = 0;
+    let lastHandTime   = performance.now();
+    let lastFrameTime  = performance.now();
+
+    function buildPoiButtons(count) {
+      poiRow.innerHTML = "";
+      for (let i = 0; i < count; i++) {
+        const div = document.createElement("div");
+        div.className = "poi" + (i === currentPoi ? " active" : "");
+        div.textContent = i + 1;
+        div.title = t("poiTooltip") + (i + 1);
+        div.addEventListener("click", () => goToPoi(i));
+        poiRow.appendChild(div);
+      }
+    }
+
+    function updatePoiUI() {
+      poiRow.querySelectorAll(".poi").forEach((el, i) => el.classList.toggle("active", i === currentPoi));
+    }
+
+    function goToPoi(index) {
+      if (!sfApi || totalAnnotations === 0) return;
+      isSmoothing = false;
+      cameraSynced = false;
+      currentPoi = index;
+      lastHandTime = performance.now();
+      updatePoiUI();
+      sfApi.gotoAnnotation(index, { preventCameraAnimation: false, preventCameraMove: false });
+    }
+
+    function resetView() {
+      if (!sfApi || !initialCam) return;
+      isSmoothing = false;
+      cameraSynced = false;
+      prevFistPos = null;
+      zoomAnchorY = null;
+      currentPoi = -1;
+      lastHandTime = performance.now();
+      updatePoiUI();
+      sfApi.setCameraLookAt(initialCam.position, initialCam.target, 0.9);
+    }
+
+    resetBtn.addEventListener("click", resetView);
+    window.addEventListener("keydown", (e) => {
+      if (appState !== "EXPLORE" && appState !== "MOUSE_ONLY") return;
+      if (e.key === "r" || e.key === "R") resetView();
+      if (e.key === "m" || e.key === "M") toggleMute();
+    });
+
+    function syncCameraFromSketchfab(isInitial = false) {
+      if (!sfApi || syncPending) return;
+      syncPending = true;
+      sfApi.getCameraLookAt((err, cam) => {
+        syncPending = false;
+        if (err || !cam) return;
+        if (isInitial) {
+          initialCam = { position: [...cam.position], target: [...cam.target] };
+        }
+        camTarget = [...cam.target];
+        const dx = cam.position[0] - camTarget[0];
+        const dy = cam.position[1] - camTarget[1];
+        const dz = cam.position[2] - camTarget[2];
+        const r = Math.hypot(dx, dy, dz) || 1;
+
+        curRadius = tgtRadius = r;
+        curTheta  = tgtTheta  = Math.atan2(dy, dx);
+        curPhi    = tgtPhi    = Math.acos(Math.max(-1, Math.min(1, dz / r)));
+
+        if (isInitial) {
+          minRadius = r * 0.22;
+          maxRadius = r * 3.2;
+        }
+        cameraSynced = true;
+      });
+    }
+
+    function initSketchfab(uid) {
+      const client = new Sketchfab("1.12.1", iframe);
+      client.init(uid, {
+        autostart: 1,
+        ui_stop: 0,
+        annotation_tooltip_visible: 1,
+        success: (api) => {
+          api.start();
+          api.addEventListener("viewerready", () => {
+            sfApi = api;
+            syncCameraFromSketchfab(true);
+
+            api.getAnnotationList((err, list) => {
+              if (!err && Array.isArray(list) && list.length > 0) {
+                totalAnnotations = list.length;
+              }
+              buildPoiButtons(totalAnnotations);
+            });
+
+            api.addEventListener("annotationSelect", (idx) => {
+              if (idx >= 0) {
+                currentPoi = idx;
+                lastHandTime = performance.now();
+                updatePoiUI();
+              }
+            });
+          });
+        }
+      });
+    }
+
+    initSketchfab(MODEL_UID);
+
+    // ============================================================
+    // 4. TRANSIZIONI DI STATO & AVVIO WEBCAM
+    // ============================================================
+    function enterExploreMode() {
+      appState = "EXPLORE";
+      startOverlay.classList.add("hidden");
+      hudTop.classList.remove("hidden");
+      hudCam.classList.remove("hidden");
+      gestureBadge.style.display = "block";
+      legendToggle.style.display = "flex";
+      legendBox.style.display = "";
+      reEnableCamBtn.style.display = "none";
+      prevFistPos = null;
+      zoomAnchorY = null;
+      cameraSynced = false;
+      lastHandTime = performance.now();
+      setBadge("badgeReady", "#4ade80");
+    }
+
+    function enterMouseOnlyMode() {
+      startAudioWithFade();
+      appState = "MOUSE_ONLY";
+      startOverlay.classList.add("hidden");
+      hudTop.classList.remove("hidden");
+      hudCam.classList.add("hidden");
+      gestureBadge.style.display = "none";
+      legendToggle.style.display = "none";
+      legendBox.style.display = "none";
+      reEnableCamBtn.style.display = isMobile ? "none" : "block";
+    }
+
+    mouseOnlyBtn.addEventListener("click", enterMouseOnlyMode);
+    skipUnlockBtn.addEventListener("click", enterExploreMode);
+    reEnableCamBtn.addEventListener("click", () => {
+      hudTop.classList.add("hidden");
+      startOverlay.classList.remove("hidden");
+      beginWebcamOnboarding();
+    });
+
+    async function beginWebcamOnboarding() {
+      startAudioWithFade();
+      appState = "UNLOCKING";
+      unlockProgress = 0;
+      welcomeStep.style.display = "none";
+      unlockStep.style.display = "block";
+      unlockStatusKey = "unlockLoading";
+      unlockSub.textContent = t("unlockLoading");
+      await startCamera(unlockCamSel.value || null);
+    }
+
+    startCamBtn.addEventListener("click", beginWebcamOnboarding);
+
+    function syncCameraSelectors(cameras, activeId) {
+      const html = cameras.map((cam, i) =>
+        `<option value="${cam.deviceId}" ${cam.deviceId === activeId ? "selected" : ""}>${cam.label || "Cam " + (i + 1)}</option>`
+      ).join("");
+      [unlockCamSel, hudCamSel].forEach(sel => {
+        if (cameras.length > 1) {
+          sel.style.display = "block";
+          sel.innerHTML = html;
+        } else {
+          sel.style.display = "none";
+        }
+      });
+    }
+
+    unlockCamSel.addEventListener("change", () => startCamera(unlockCamSel.value));
+    hudCamSel.addEventListener("change", () => startCamera(hudCamSel.value));
+
+    async function startCamera(deviceId) {
+      try {
+        if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+
+        const constraints = deviceId
+          ? { video: { deviceId: { exact: deviceId }, width: 640, height: 480 } }
+          : { video: { width: 640, height: 480 } };
+
+        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = currentStream;
+        await video.play();
+
+        const ratio = (video.videoHeight / video.videoWidth) || 0.75;
+        unlockCanvas.width = 400;
+        unlockCanvas.height = Math.round(400 * ratio);
+        hudCanvas.width = 320;
+        hudCanvas.height = Math.round(320 * ratio);
+
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cameras = devices.filter(d => d.kind === "videoinput");
+        const activeId = currentStream.getVideoTracks()[0].getSettings().deviceId;
+        syncCameraSelectors(cameras, activeId);
+
+        if (!handLandmarker) {
+          const mp = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+          const vision = await mp.FilesetResolver.forVisionTasks(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+          );
+          handLandmarker = await mp.HandLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+              delegate: "GPU"
+            },
+            runningMode: "VIDEO",
+            numHands: 1
+          });
+        }
+
+        unlockStatusKey = "unlockSub";
+        unlockSub.style.color = "#a1a1aa";
+        unlockSub.textContent = t("unlockSub");
+      } catch (err) {
+        unlockSub.style.color = "#f87171";
+        unlockSub.textContent = t("badgeError") + err.message;
+        console.error(err);
+      }
+    }
+
+    // ============================================================
+    // 5. CICLO PRINCIPALE (Attract Mode + MediaPipe + Camera 3D)
+    // ============================================================
+    function getExtendedFingers(lm) {
+      return {
+        index:  lm[8].y  < lm[6].y,
+        middle: lm[12].y < lm[10].y,
+        ring:   lm[16].y < lm[14].y,
+        pinky:  lm[20].y < lm[18].y
+      };
+    }
+
+    function drawHoldRing(c, x, y, radius, progress, color, width = 4) {
+      c.beginPath();
+      c.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.stroke();
+    }
+
+    function pushSphericalCamera() {
+      const x = camTarget[0] + curRadius * Math.sin(curPhi) * Math.cos(curTheta);
+      const y = camTarget[1] + curRadius * Math.sin(curPhi) * Math.sin(curTheta);
+      const z = camTarget[2] + curRadius * Math.cos(curPhi);
+      sfApi.setCameraLookAt([x, y, z], camTarget, 0);
+    }
+
+    function tickCamera(dt, now) {
+      if (!sfApi) return;
+
+      const idleInExplore = (appState === "EXPLORE" && currentPoi === -1 && (now - lastHandTime) > IDLE_ATTRACT_MS);
+      const shouldAttract = (appState === "START" || appState === "UNLOCKING" || idleInExplore);
+
+      if (shouldAttract) {
+        if (!cameraSynced) {
+          syncCameraFromSketchfab(false);
+          return;
+        }
+        curTheta += ATTRACT_SPEED * dt;
+        tgtTheta = curTheta;
+        pushSphericalCamera();
+        if (idleInExplore) setBadge("badgeShowcase", "#94a3b8");
+        return;
+      }
+
+      if (appState === "EXPLORE" && cameraSynced && isSmoothing) {
+        curTheta  += (tgtTheta  - curTheta)  * CAMERA_SMOOTHING;
+        curPhi    += (tgtPhi    - curPhi)    * CAMERA_SMOOTHING;
+        curRadius += (tgtRadius - curRadius) * CAMERA_SMOOTHING;
+        pushSphericalCamera();
+
+        const settled =
+          Math.abs(tgtTheta  - curTheta)  < 0.0002 &&
+          Math.abs(tgtPhi    - curPhi)    < 0.0002 &&
+          Math.abs(tgtRadius - curRadius) < 0.001;
+        if (settled && prevFistPos === null && zoomAnchorY === null) {
+          isSmoothing = false;
+        }
+      }
+    }
+
+    function loop() {
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      if ((appState === "UNLOCKING" || appState === "EXPLORE") && video.readyState >= 2) {
+        const activeCanvas = appState === "UNLOCKING" ? unlockCanvas : hudCanvas;
+        const c = appState === "UNLOCKING" ? unlockCtx : hudCtx;
+
+        c.save();
+        c.translate(activeCanvas.width, 0);
+        c.scale(-1, 1);
+        c.drawImage(video, 0, 0, activeCanvas.width, activeCanvas.height);
+        c.restore();
+
+        if (handLandmarker) {
+          const results = handLandmarker.detectForVideo(video, now);
+
+          if (results.landmarks && results.landmarks.length > 0) {
+            const lm = results.landmarks[0];
+            lastHandTime = now;
+
+            const rawX = 1 - lm[9].x;
+            const rawY = lm[9].y;
+            if (smoothHand === null) {
+              smoothHand = { x: rawX, y: rawY };
+            } else {
+              smoothHand.x += (rawX - smoothHand.x) * HAND_SMOOTHING;
+              smoothHand.y += (rawY - smoothHand.y) * HAND_SMOOTHING;
+            }
+
+            c.strokeStyle = "#4ade80";
+            c.lineWidth = appState === "UNLOCKING" ? 2 : 1.6;
+            for (const [a, b] of CONNECTIONS) {
+              c.beginPath();
+              c.moveTo((1 - lm[a].x) * activeCanvas.width, lm[a].y * activeCanvas.height);
+              c.lineTo((1 - lm[b].x) * activeCanvas.width, lm[b].y * activeCanvas.height);
+              c.stroke();
+            }
+
+            const palm = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y);
+            const rawPinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+            const okRatio = palm > 0 ? rawPinch / palm : 1;
+
+            const ext = getExtendedFingers(lm);
+            const totalFingers = [ext.index, ext.middle, ext.ring, ext.pinky].filter(Boolean).length;
+            const otherThreeUp = [ext.middle, ext.ring, ext.pinky].filter(Boolean).length;
+
+            const isOk         = okRatio < OK_THRESHOLD && otherThreeUp >= 2;
+            const isFist       = !isOk && totalFingers === 0;
+            const isOpenHand   = !isOk && totalFingers === 4;
+            const isOneFinger  = !isOk && ext.index && !ext.middle && !ext.ring && !ext.pinky;
+            const isTwoFingers = !isOk && ext.index && ext.middle && !ext.ring && !ext.pinky;
+
+            if (appState === "UNLOCKING") {
+              if (isFist) {
+                unlockProgress = Math.min(1, unlockProgress + (dt * 1000) / UNLOCK_HOLD_MS);
+              } else {
+                unlockProgress = Math.max(0, unlockProgress - dt * 1.6);
+              }
+
+              const px = smoothHand.x * activeCanvas.width;
+              const py = smoothHand.y * activeCanvas.height;
+              c.beginPath();
+              c.arc(px, py, 32, 0, Math.PI * 2);
+              c.strokeStyle = "rgba(255,255,255,0.22)";
+              c.lineWidth = 6;
+              c.stroke();
+              if (unlockProgress > 0) {
+                drawHoldRing(c, px, py, 32, unlockProgress, "#fb923c", 6);
+              }
+
+              if (unlockProgress >= 1) {
+                enterExploreMode();
+              }
+
+            } else if (appState === "EXPLORE") {
+              if (!isOk) zoomAnchorY = null;
+              if (!isFist) prevFistPos = null;
+              if (!isOneFinger && !isTwoFingers) pendingNav = null;
+
+              if (isFist) {
+                const curX = smoothHand.x;
+                const curY = smoothHand.y;
+
+                if (prevFistPos === null) {
+                  cameraSynced = false;
+                  syncCameraFromSketchfab(false);
+                  prevFistPos = { x: curX, y: curY };
+                } else if (cameraSynced) {
+                  const dx = curX - prevFistPos.x;
+                  const dy = curY - prevFistPos.y;
+                  const dirX = INVERT_X ? 1 : -1;
+                  const dirY = INVERT_Y ? 1 : -1;
+
+                  if (Math.abs(dx) > GRAB_JITTER) {
+                    tgtTheta += dx * ROTATE_SPEED_X * dirX;
+                    isSmoothing = true;
+                  }
+                  if (Math.abs(dy) > GRAB_JITTER) {
+                    tgtPhi = Math.max(0.18, Math.min(Math.PI - 0.18, tgtPhi + dy * ROTATE_SPEED_Y * dirY));
+                    isSmoothing = true;
+                  }
+                  prevFistPos = { x: curX, y: curY };
+                } else {
+                  prevFistPos = { x: curX, y: curY };
+                }
+
+                c.beginPath();
+                c.arc(curX * activeCanvas.width, curY * activeCanvas.height, 14, 0, Math.PI * 2);
+                c.strokeStyle = "#fb923c";
+                c.lineWidth = 3;
+                c.stroke();
+
+                setBadge("badgeGrab", "#fb923c");
+
+              } else if (isOk) {
+                const handX = smoothHand.x * activeCanvas.width;
+                const handY = smoothHand.y;
+
+                if (zoomAnchorY === null) {
+                  cameraSynced = false;
+                  syncCameraFromSketchfab(false);
+                  zoomAnchorY = handY;
+                }
+
+                const delta = zoomAnchorY - handY;
+                const anchorPx = zoomAnchorY * activeCanvas.height;
+                const dzPx = ZOOM_DEADZONE * activeCanvas.height;
+
+                c.fillStyle = "rgba(250, 204, 21, 0.22)";
+                c.fillRect(handX - 40, anchorPx - dzPx, 80, dzPx * 2);
+
+                if (cameraSynced && Math.abs(delta) > ZOOM_DEADZONE) {
+                  const effective = delta > 0 ? delta - ZOOM_DEADZONE : delta + ZOOM_DEADZONE;
+                  tgtRadius = Math.max(minRadius, Math.min(maxRadius, tgtRadius * (1 - effective * ZOOM_SPEED)));
+                  isSmoothing = true;
+                  setBadge(delta > 0 ? "badgeZoomIn" : "badgeZoomOut", delta > 0 ? "#4ade80" : "#f87171");
+                } else {
+                  setBadge("badgeZoomHold", "#facc15");
+                }
+
+              } else if (isOneFinger || isTwoFingers) {
+                const navCmd = isOneFinger ? "NEXT" : "PREV";
+                const tipX = (1 - lm[8].x) * activeCanvas.width;
+                const tipY = lm[8].y * activeCanvas.height;
+
+                if (now < cooldownUntil) {
+                  setBadge("badgeCooldown", "#94a3b8");
+                } else {
+                  if (pendingNav !== navCmd) {
+                    pendingNav = navCmd;
+                    navStartTime = now;
+                  }
+                  const progress = Math.min(1, (now - navStartTime) / HOLD_MS);
+                  const ringColor = navCmd === "NEXT" ? "#4ade80" : "#38bdf8";
+                  drawHoldRing(c, tipX, tipY, 16, progress, ringColor, 4);
+
+                  setBadge(
+                    navCmd === "NEXT" ? "badgeNext" : "badgePrev",
+                    ringColor,
+                    ` (${Math.round(progress * 100)}%)`
+                  );
+
+                  if (progress >= 1) {
+                    const nextIdx = navCmd === "NEXT"
+                      ? (currentPoi + 1) % totalAnnotations
+                      : (currentPoi - 1 + totalAnnotations) % totalAnnotations;
+                    goToPoi(nextIdx);
+                    cooldownUntil = now + COOLDOWN_MS;
+                    pendingNav = null;
+                  }
+                }
+
+              } else if (isOpenHand) {
+                setBadge("badgePause", "#94a3b8");
+              } else {
+                setBadge("badgeNeutral", "#facc15");
+              }
+            }
+          } else {
+            smoothHand = null;
+            prevFistPos = null;
+            zoomAnchorY = null;
+            pendingNav = null;
+            if (appState === "UNLOCKING") {
+              unlockProgress = Math.max(0, unlockProgress - dt * 1.6);
+            } else if (appState === "EXPLORE" && (now - lastHandTime) <= IDLE_ATTRACT_MS) {
+              setBadge("badgeNoHand", "#a1a1aa");
+            }
+          }
+        }
+      }
+
+      tickCamera(dt, now);
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
